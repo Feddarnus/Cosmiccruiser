@@ -1,0 +1,1382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cosmic Cruiser - Space Adventure</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #030712;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            touch-action: none;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 30px rgba(168, 85, 247, 0.4);
+            border-radius: 16px;
+            overflow: hidden;
+            background: black;
+        }
+        canvas {
+            display: block;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .hidden {
+            display: none !important;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(168, 85, 247, 0.5);
+            border-radius: 3px;
+        }
+        @keyframes pod-shake {
+            0% { transform: translate(0, 0) rotate(0deg); }
+            20% { transform: translate(-8px, 5px) rotate(-3deg); }
+            40% { transform: translate(6px, -3px) rotate(3deg); }
+            60% { transform: translate(-5px, 2px) rotate(-1deg); }
+            80% { transform: translate(4px, 4px) rotate(2deg); }
+            100% { transform: translate(0, 0) rotate(0deg); }
+        }
+        .animate-pod-shake {
+            animation: pod-shake 0.4s ease-in-out;
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="400" height="600"></canvas>
+        
+        <div id="ui-layer" class="absolute inset-0 pointer-events-none flex flex-col justify-between px-4 pb-4 pt-10 z-50">
+            
+            <!-- Top HUD Bar -->
+            <div id="top-bar" class="flex flex-col gap-2 w-full hidden">
+                <div class="flex justify-between items-center w-full">
+                    <div class="glass-panel px-4 py-2 rounded-full text-white font-bold flex items-center gap-2 shadow-lg">
+                        <span class="text-xs text-gray-400 font-normal">SCORE</span>
+                        <span id="live-score" class="text-xl text-cyan-400">0</span>
+                    </div>
+                    <div class="glass-panel px-4 py-2 rounded-full text-white font-bold flex items-center gap-2 shadow-lg">
+                        <span id="doubler-badge" class="text-xs text-pink-400 font-extrabold hidden animate-pulse bg-pink-500/20 px-2 py-0.5 rounded-full border border-pink-500/30">2X ACTIVE</span>
+                        <span class="text-yellow-400 text-lg animate-pulse">🪙</span>
+                        <span id="live-coins" class="text-xl text-yellow-400">0</span>
+                    </div>
+                </div>
+                <div id="live-booster-timer" class="self-end glass-panel px-3 py-1 rounded-full text-xs font-bold text-yellow-300 flex items-center gap-1.5 shadow-md border border-yellow-500/30 hidden">
+                    <span class="animate-bounce">⚡</span> 2X COINS: <span id="booster-countdown-clock">00:00</span>
+                </div>
+            </div>
+
+            <div class="flex-grow flex items-center justify-center w-full">
+                
+                <!-- START MENU SCREEN -->
+                <div id="start-screen" class="glass-panel text-center text-white p-8 rounded-2xl w-5/6 max-w-sm pointer-events-auto shadow-2xl flex flex-col items-center">
+                    <div class="text-xs font-semibold tracking-widest text-cyan-400 mb-1 uppercase">Space Odyssey</div>
+                    <h1 class="text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-pink-500 to-purple-500 mb-2 tracking-wider">COSMIC CRUISER</h1>
+                    
+                    <p class="text-xs mb-6 text-gray-300">Navigate the gates, collect coins, and unlock custom skins or coin doublers in the hangar!</p>
+                    
+                    <button id="start-play-btn" class="w-full py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold rounded-xl shadow-lg transition duration-200 transform hover:scale-105 mb-3 cursor-pointer">
+                        START MISSION
+                    </button>
+                    
+                    <div class="flex gap-2 w-full">
+                        <button id="open-shop-btn" class="flex-grow py-2 bg-purple-900/60 hover:bg-purple-800/80 border border-purple-500/30 text-purple-300 font-semibold rounded-xl text-sm transition cursor-pointer">
+                            🛸 Hangar & Shop
+                        </button>
+                        <button id="open-settings-btn" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-xl text-sm transition cursor-pointer">
+                            ⚙️ Settings
+                        </button>
+                    </div>
+                    
+                    <div class="mt-4 text-[10px] text-gray-500">Press Spacebar or tap to fly</div>
+                </div>
+
+                <!-- GAME OVER SCREEN -->
+                <div id="game-over-screen" class="glass-panel text-center text-white p-8 rounded-2xl w-5/6 max-w-sm pointer-events-auto shadow-2xl hidden">
+                    <h2 class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-pink-500 mb-4">CRUISER CRASHED!</h2>
+                    
+                    <div class="grid grid-cols-2 gap-3 mb-4 bg-black/40 p-4 rounded-xl border border-white/5">
+                        <div>
+                            <div class="text-xs text-gray-400">SCORE</div>
+                            <div id="final-score" class="text-2xl font-bold text-cyan-400">0</div>
+                        </div>
+                        <div>
+                            <div class="text-xs text-gray-400">BEST RUN</div>
+                            <div id="best-score" class="text-2xl font-bold text-yellow-400">0</div>
+                        </div>
+                    </div>
+
+                    <div class="mb-5 text-sm text-yellow-300 font-medium">
+                        Coins collected: +<span id="collected-coins">0</span> 🪙
+                        <span id="game-over-doubler-notice" class="block text-[10px] text-pink-400 font-semibold mt-1 hidden">(Includes 2X Doubler Active!)</span>
+                    </div>
+
+                    <div class="flex flex-col gap-2">
+                        <button id="restart-btn" class="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold rounded-xl shadow-lg transition duration-200 transform hover:scale-105 cursor-pointer">
+                            PLAY AGAIN
+                        </button>
+                        <div class="flex gap-2">
+                            <button id="go-home-btn" class="flex-1 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-xl text-sm transition cursor-pointer">
+                                Main Menu
+                            </button>
+                            <button id="open-shop-from-over-btn" class="flex-1 py-2 bg-purple-900/60 hover:bg-purple-800/80 border border-purple-500/30 text-purple-300 font-semibold rounded-xl text-sm transition cursor-pointer">
+                                Shop
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SPACE HANGAR & SHOP -->
+                <div id="shop-screen" class="glass-panel text-white p-6 rounded-2xl w-5/6 max-w-sm pointer-events-auto shadow-2xl hidden flex flex-col h-[480px]">
+                    <div class="flex justify-between items-center mb-2">
+                        <h2 class="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-500">Space Hangar</h2>
+                        <button id="close-shop-btn" class="text-gray-400 hover:text-white text-xl font-bold p-1 cursor-pointer">&times;</button>
+                    </div>
+
+                    <!-- Coin Balance & Active booster status in Shop -->
+                    <div class="flex flex-col bg-black/40 px-3 py-2 rounded-lg border border-white/5 mb-3 text-sm gap-1">
+                        <div class="flex justify-between items-center w-full">
+                            <span class="text-gray-400">Your Cosmic Bank:</span>
+                            <span class="font-bold text-yellow-400 flex items-center gap-1">
+                                <span id="shop-coins-display">0</span> 🪙
+                            </span>
+                        </div>
+                        <div id="shop-booster-status" class="text-[10px] text-yellow-300 font-semibold text-right hidden">
+                            ⚡ Active 2X Booster: <span id="shop-booster-timer">00:00</span>
+                        </div>
+                    </div>
+
+                    <!-- Shop Section Tabs -->
+                    <div class="flex border-b border-white/10 mb-3 text-sm">
+                        <button id="tab-skins-btn" class="flex-1 pb-2 font-bold text-center border-b-2 border-purple-500 text-purple-300 cursor-pointer">Skins & Pods</button>
+                        <button id="tab-boosters-btn" class="flex-1 pb-2 font-semibold text-center text-gray-400 border-b-2 border-transparent hover:text-white transition cursor-pointer">Booster Shop</button>
+                    </div>
+
+                    <!-- TAB 1: SKINS & COSMIC POD -->
+                    <div id="skins-tab-content" class="flex-grow flex flex-col overflow-hidden">
+                        <div class="bg-gradient-to-r from-purple-900/50 to-pink-900/50 border border-purple-500/20 p-2.5 rounded-xl flex items-center justify-between mb-3 shadow-md flex-shrink-0">
+                            <div class="flex items-center gap-2">
+                                <span class="text-2xl">📦</span>
+                                <div>
+                                    <div class="font-bold text-sm text-white">Cosmic Pod</div>
+                                    <div class="text-[10px] text-purple-300">Contains coins or skins!</div>
+                                </div>
+                            </div>
+                            <button id="shop-buy-pod-btn" class="px-3 py-1.5 bg-yellow-500 hover:bg-yellow-400 text-slate-900 text-xs font-extrabold rounded-lg transition flex items-center gap-1 cursor-pointer">
+                                <span>Buy</span>
+                                <span>100🪙</span>
+                            </button>
+                        </div>
+                        <div class="flex-grow overflow-y-auto custom-scrollbar space-y-3 pr-1" id="skins-container"></div>
+                    </div>
+
+                    <!-- TAB 2: TEMPORARY BOOSTERS -->
+                    <div id="boosters-tab-content" class="flex-grow overflow-y-auto custom-scrollbar space-y-3 pr-1 hidden"></div>
+
+                    <div class="mt-3 text-center text-[10px] text-gray-500 flex-shrink-0">
+                        Coin doublers are instantly active and stack in duration!
+                    </div>
+                </div>
+
+                <!-- GAME SETTINGS MENU -->
+                <div id="settings-screen" class="glass-panel text-white p-6 rounded-2xl w-5/6 max-w-sm pointer-events-auto shadow-2xl hidden flex flex-col justify-between min-h-[360px]">
+                    <div class="w-full flex justify-between items-center mb-2">
+                        <h2 class="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">Settings</h2>
+                        <button id="close-settings-btn" class="text-gray-400 hover:text-white text-xl font-bold p-1 cursor-pointer">&times;</button>
+                    </div>
+
+                    <!-- Options Frame -->
+                    <div class="w-full flex flex-col gap-3 flex-grow justify-center py-2">
+                        
+                        <!-- Sound Settings (Sliders & Toggles) -->
+                        <div class="flex flex-col gap-3 bg-black/40 p-3 rounded-xl border border-white/5">
+                            <div class="flex justify-between items-center mb-1">
+                                <span class="text-sm font-semibold text-gray-300">Sound Settings</span>
+                                <div class="flex gap-4">
+                                    <label class="flex items-center gap-1 cursor-pointer text-xs font-medium">
+                                        <input type="checkbox" id="music-toggle" checked class="accent-cyan-500"> Music
+                                    </label>
+                                    <label class="flex items-center gap-1 cursor-pointer text-xs font-medium">
+                                        <input type="checkbox" id="sfx-toggle" checked class="accent-pink-500"> SFX
+                                    </label>
+                                </div>
+                            </div>
+                            
+                            <!-- Music Volume Slider -->
+                            <div class="flex items-center gap-3">
+                                <span class="text-xs font-medium text-cyan-400 w-12">Music Vol</span>
+                                <input type="range" id="music-slider" min="0" max="1" step="0.05" value="0.5" class="flex-grow accent-cyan-500 cursor-pointer">
+                                <span id="music-vol-display" class="text-xs text-white w-10 text-right">50%</span>
+                            </div>
+                            
+                            <!-- SFX Volume Slider -->
+                            <div class="flex items-center gap-3">
+                                <span class="text-xs font-medium text-pink-400 w-12">SFX Vol</span>
+                                <input type="range" id="sfx-slider" min="0" max="1" step="0.05" value="0.5" class="flex-grow accent-pink-500 cursor-pointer">
+                                <span id="sfx-vol-display" class="text-xs text-white w-10 text-right">50%</span>
+                            </div>
+                        </div>
+
+                        <!-- Auto-Save Settings Option -->
+                        <div class="flex justify-between items-center bg-black/40 p-3 rounded-xl border border-white/5">
+                            <div>
+                                <span class="text-sm font-semibold text-gray-300 block">Auto-Save Progress</span>
+                                <span class="text-[9px] text-gray-400 block leading-tight">Save coins & high score to device</span>
+                            </div>
+                            <button id="autosave-toggle-btn" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-lg transition pointer-events-auto cursor-pointer">
+                                ENABLED
+                            </button>
+                        </div>
+
+                        <!-- Erase Game Storage Profile -->
+                        <div class="flex justify-between items-center bg-black/40 p-3 rounded-xl border border-white/5">
+                            <div>
+                                <span class="text-sm font-semibold text-red-400 block">Reset Progress</span>
+                                <span class="text-[9px] text-gray-400 block leading-tight">Wipe all coins, skins & stats</span>
+                            </div>
+                            <button id="confirm-reset-btn" class="px-3 py-1.5 bg-red-600/80 hover:bg-red-500 text-white font-extrabold text-xs rounded-lg transition pointer-events-auto cursor-pointer">
+                                RESET
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="text-center text-[10px] text-slate-500">
+                        Adjust settings freely at any time.
+                    </div>
+                </div>
+
+                <!-- PERSISTENCE RESET CONFIRMATION SCREEN -->
+                <div id="reset-confirm-screen" class="glass-panel text-white p-6 rounded-2xl w-5/6 max-w-sm pointer-events-auto shadow-2xl hidden flex flex-col items-center justify-center text-center">
+                    <span class="text-4xl mb-2">⚠️</span>
+                    <h3 class="text-lg font-bold text-red-500 mb-2">Wipe Progress?</h3>
+                    <p class="text-xs text-gray-300 mb-6 max-w-[240px] leading-relaxed">Are you absolutely sure? This will permanently erase your high score, coins, and unlocked skins. This cannot be undone!</p>
+                    <div class="flex gap-2 w-full">
+                        <button id="cancel-reset-btn" class="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-xl text-sm transition pointer-events-auto cursor-pointer">
+                            Cancel
+                        </button>
+                        <button id="execute-reset-btn" class="flex-1 py-2.5 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl text-sm transition pointer-events-auto cursor-pointer">
+                            Yes, Reset
+                        </button>
+                    </div>
+                </div>
+
+                <!-- COSMIC POD OPENINGS MINIGAME -->
+                <div id="pod-screen" class="glass-panel text-white p-6 rounded-2xl w-5/6 max-w-sm pointer-events-auto shadow-2xl hidden flex flex-col items-center justify-between min-h-[400px]">
+                    <div class="w-full flex justify-between items-center">
+                        <h2 class="text-lg font-bold text-gray-300">Opening Cosmic Pod</h2>
+                        <button id="close-pod-btn" class="text-gray-400 hover:text-white text-xl font-bold p-1 cursor-pointer">&times;</button>
+                    </div>
+
+                    <div class="flex-grow flex flex-col items-center justify-center py-6 w-full relative">
+                        <div id="pod-graphic" class="w-32 h-32 rounded-full cursor-pointer flex items-center justify-center transition-all duration-300 animate-float" style="box-shadow: 0 0 40px #22d3ee;">
+                            <svg class="w-24 h-24" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M32 4C18.75 4 8 14.75 8 28C8 38.5 15.5 44 20 54H44C48.5 44 56 38.5 56 28C56 14.75 45.25 4 32 4Z" fill="url(#capsuleGrad)" stroke="#ffffff" stroke-width="2"/>
+                                <rect x="18" y="26" width="28" height="6" rx="3" fill="#ffffff" opacity="0.3"/>
+                                <circle cx="32" cy="18" r="4" fill="#ffffff" class="animate-pulse"/>
+                                <defs>
+                                    <radialGradient id="capsuleGrad" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(32 28) rotate(90) scale(26)">
+                                        <stop offset="0" stop-color="#a7f3d0"/>
+                                        <stop offset="1" stop-color="#047857"/>
+                                    </radialGradient>
+                                </defs>
+                            </svg>
+                        </div>
+                        
+                        <div id="pod-rarity" class="mt-6 text-xl font-extrabold tracking-widest text-cyan-400 uppercase transition-all">
+                            COMMON POD
+                        </div>
+                        <div id="pod-instruction" class="text-xs text-gray-400 mt-2 animate-pulse">
+                            TAP TO UPGRADE OR CRACK OPEN!
+                        </div>
+                        <div id="pod-tap-count" class="text-[10px] text-purple-400 mt-1 font-semibold">
+                            Taps remaining: 4
+                        </div>
+                    </div>
+
+                    <div class="w-full flex flex-col gap-2">
+                        <button id="pod-action-btn" class="w-full py-3 bg-gradient-to-r from-cyan-500 to-indigo-600 text-white font-bold rounded-xl shadow-lg transition cursor-pointer">
+                            TAP THE POD!
+                        </button>
+                    </div>
+                </div>
+
+                <!-- REWARD SCREEN -->
+                <div id="reward-screen" class="glass-panel text-white p-6 rounded-2xl w-5/6 max-w-sm pointer-events-auto shadow-2xl hidden flex flex-col items-center justify-center text-center">
+                    <div class="text-xs font-semibold tracking-widest text-yellow-400 uppercase mb-2">REWARD UNLOCKED!</div>
+                    <div id="reward-rarity-banner" class="px-3 py-1 bg-purple-900/60 text-purple-300 border border-purple-500/30 text-xs font-bold rounded-full uppercase mb-4">
+                        EPIC REWARD
+                    </div>
+                    
+                    <div class="w-24 h-24 rounded-2xl bg-black/40 border border-white/10 flex items-center justify-center mb-4 relative shadow-inner">
+                        <div id="reward-visual-container" class="w-20 h-20 flex items-center justify-center"></div>
+                    </div>
+
+                    <h3 id="reward-title" class="text-2xl font-extrabold text-white mb-1">Classic Saucer</h3>
+                    <p id="reward-desc" class="text-xs text-gray-400 mb-6">A standard spacecraft.</p>
+
+                    <button id="reward-claim-btn" class="w-full py-3 bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 text-slate-900 font-extrabold rounded-xl shadow-lg transition transform hover:scale-105 pointer-events-auto cursor-pointer">
+                        AWESOME!
+                    </button>
+                </div>
+
+            </div>
+            
+            <!-- Removed the version/text footer entirely for a clean screen -->
+        </div>
+    </div>
+
+    <script>
+        // --- 1. CORE CANVAS SETUP ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // --- 2. DOM ELEMENTS ---
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const shopScreen = document.getElementById('shop-screen');
+        const settingsScreen = document.getElementById('settings-screen');
+        const resetConfirmScreen = document.getElementById('reset-confirm-screen');
+        const podScreen = document.getElementById('pod-screen');
+        const rewardScreen = document.getElementById('reward-screen');
+        const topBar = document.getElementById('top-bar');
+        
+        const liveScoreEl = document.getElementById('live-score');
+        const liveCoinsEl = document.getElementById('live-coins');
+        const finalScoreEl = document.getElementById('final-score');
+        const bestScoreEl = document.getElementById('best-score');
+        const collectedCoinsEl = document.getElementById('collected-coins');
+        const shopCoinsDisplay = document.getElementById('shop-coins-display');
+        const skinsContainer = document.getElementById('skins-container');
+        
+        const tabSkinsBtn = document.getElementById('tab-skins-btn');
+        const tabBoostersBtn = document.getElementById('tab-boosters-btn');
+        const skinsTabContent = document.getElementById('skins-tab-content');
+        const boostersTabContent = document.getElementById('boosters-tab-content');
+        const shopBuyPodBtn = document.getElementById('shop-buy-pod-btn');
+        const shopBoosterStatus = document.getElementById('shop-booster-status');
+        const shopBoosterTimer = document.getElementById('shop-booster-timer');
+        const liveBoosterTimer = document.getElementById('live-booster-timer');
+        const boosterCountdownClock = document.getElementById('booster-countdown-clock');
+        const doublerBadge = document.getElementById('doubler-badge');
+        const gameOverDoublerNotice = document.getElementById('game-over-doubler-notice');
+
+        const openSettingsBtn = document.getElementById('open-settings-btn');
+        const closeSettingsBtn = document.getElementById('close-settings-btn');
+        const autosaveToggleBtn = document.getElementById('autosave-toggle-btn');
+        const confirmResetBtn = document.getElementById('confirm-reset-btn');
+        const cancelResetBtn = document.getElementById('cancel-reset-btn');
+        const executeResetBtn = document.getElementById('execute-reset-btn');
+
+        // Audio Sliders & Toggles
+        const musicToggle = document.getElementById('music-toggle');
+        const sfxToggle = document.getElementById('sfx-toggle');
+        const musicSlider = document.getElementById('music-slider');
+        const sfxSlider = document.getElementById('sfx-slider');
+        const musicVolDisplay = document.getElementById('music-vol-display');
+        const sfxVolDisplay = document.getElementById('sfx-vol-display');
+
+        const startPlayBtn = document.getElementById('start-play-btn');
+        const openShopBtn = document.getElementById('open-shop-btn');
+        const openShopFromOverBtn = document.getElementById('open-shop-from-over-btn');
+        const closeShopBtn = document.getElementById('close-shop-btn');
+        const closePodBtn = document.getElementById('close-pod-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const goHomeBtn = document.getElementById('go-home-btn');
+        
+        const podGraphic = document.getElementById('pod-graphic');
+        const podRarityText = document.getElementById('pod-rarity');
+        const podActionBtn = document.getElementById('pod-action-btn');
+        const podTapCountText = document.getElementById('pod-tap-count');
+        const rewardClaimBtn = document.getElementById('reward-claim-btn');
+        const rewardVisualContainer = document.getElementById('reward-visual-container');
+        const rewardRarityBanner = document.getElementById('reward-rarity-banner');
+        const rewardTitle = document.getElementById('reward-title');
+        const rewardDesc = document.getElementById('reward-desc');
+
+        // --- 3. UNIFIED TRANSITION STATE MACHINE ---
+        function showActiveScreen(screenToShow) {
+            const screens = [
+                startScreen, 
+                gameOverScreen, 
+                shopScreen, 
+                settingsScreen, 
+                resetConfirmScreen, 
+                podScreen, 
+                rewardScreen
+            ];
+            screens.forEach(screen => {
+                if (screen) screen.classList.add('hidden');
+            });
+            if (screenToShow) screenToShow.classList.remove('hidden');
+        }
+
+        // --- 4. GAME DATA & CONFIGURATION ---
+        const SKINS = [
+            { id: 'classic', name: 'Classic Saucer', price: 0, color: '#94a3b8', glow: '#38bdf8', desc: 'Standard space-faring disk.' },
+            { id: 'nebula', name: 'Nebula Mist', price: 10, color: '#f472b6', glow: '#a855f7', desc: 'Pink capsule filled with interstellar dust.' },
+            { id: 'cyber', name: 'Cyber Arrow', price: 20, color: '#06b6d4', glow: '#22d3ee', desc: 'Sleek neon racer with advanced coolers.' },
+            { id: 'shield', name: 'Aegis Shield', price: 30, color: '#3b82f6', glow: '#60a5fa', desc: 'Defensive frame designed for heavy shielding.' },
+            { id: 'comet', name: 'Cosmic Comet', price: 40, color: '#38bdf8', glow: '#e0f2fe', desc: 'Comet chunk wrapped in bright cyan starlight.' },
+            { id: 'rocket', name: 'Retro Fire', price: 50, color: '#ef4444', glow: '#f97316', desc: 'Classic vintage rocket from the golden retro age.' },
+            { id: 'stealth', name: 'Phantom Stealth', price: 65, color: '#1e293b', glow: '#f43f5e', desc: 'Invisible fuselage fitted with bright red lasers.' },
+            { id: 'disco', name: 'Disco Orb', price: 80, color: '#e2e8f0', glow: '#e879f9', desc: 'Projects swinging, colored lights into the universe.' },
+            { id: 'vortex', name: 'Void Vortex', price: 95, color: '#8b5cf6', glow: '#c084fc', desc: 'A flying black hole generator capsule.' },
+            { id: 'probe', name: 'Gold Voyager', price: 110, color: '#eab308', glow: '#facc15', desc: 'Deep-space science probe lined with pure gold foil.' },
+            { id: 'ring', name: 'Saturn Crown', price: 130, color: '#fbbf24', glow: '#fb923c', desc: 'Cruiser ringed with localized gravity fields.' },
+            { id: 'matrix', name: 'Glitch Core', price: 150, color: '#10b981', glow: '#34d399', desc: 'Mainframe core constantly leaking green code.' },
+            { id: 'crystal', name: 'Prism Gem', price: 170, color: '#a7f3d0', glow: '#22d3ee', desc: 'Beautifully cut solid intergalactic crystal.' },
+            { id: 'solar', name: 'Solar Flare', price: 190, color: '#f97316', glow: '#ef4444', desc: 'Unstable fusion engine leaking raw plasma.' },
+            { id: 'organic', name: 'Necromorph Blob', price: 210, color: '#22c55e', glow: '#4ade80', desc: 'A living, pulsing space-dwelling bio-organism.' },
+            { id: 'donut', name: 'Space Donut', price: 235, color: '#f59e0b', glow: '#f472b6', desc: 'Tasty dough ring covered in pink glaze and sprinkles.' },
+            { id: 'shadow', name: 'Dark Matter', price: 260, color: '#090d16', glow: '#818cf8', desc: 'Dark matter research hull drawing from the void.' },
+            { id: 'steampunk', name: 'Brass Cog', price: 290, color: '#b45309', glow: '#f59e0b', desc: 'Copper cogwheel powered by steam.' },
+            { id: 'pulsar', name: 'Neutron Star', price: 330, color: '#ffffff', glow: '#67e8f9', desc: 'Highly magnetized, rapidly spinning neutron star core.' },
+            { id: 'phoenix', name: 'Solar Phoenix', price: 380, color: '#dc2626', glow: '#facc15', desc: 'Heat-resistant ship in the shape of a fiery phoenix.' },
+            { id: 'infinity', name: 'Infinite Loop', price: 450, color: '#4f46e5', glow: '#ec4899', desc: 'Bends spacetime back on itself in an infinite loop.' }
+        ];
+
+        const BOOSTERS = [
+            { minutes: 5, price: 50, name: '5-Minute Doubler', desc: 'Doubles all coins collected for 5 minutes!' },
+            { minutes: 10, price: 100, name: '10-Minute Doubler', desc: 'Doubles all coins collected for 10 minutes!' },
+            { minutes: 15, price: 150, name: '15-Minute Doubler', desc: 'Doubles all coins collected for 15 minutes!' },
+            { minutes: 20, price: 200, name: '20-Minute Doubler', desc: 'Doubles all coins collected for 20 minutes!' },
+            { minutes: 25, price: 250, name: '25-Minute Doubler', desc: 'Doubles all coins collected for 25 minutes!' },
+            { minutes: 30, price: 300, name: '30-Minute Doubler', desc: 'Doubles all coins collected for 30 minutes!' }
+        ];
+
+        const POD_RARITIES = [
+            { name: "Common Pod", color: "#22d3ee" },
+            { name: "Rare Pod", color: "#3b82f6" },
+            { name: "Epic Pod", color: "#a855f7" },
+            { name: "Legendary Pod", color: "#fbbf24" },
+            { name: "Galactic Pod", color: "#ec4899" }
+        ];
+
+        // --- 5. AUDIO SYSTEM (CLASSIC LOOP TRACK) ---
+        let audioCtx = null;
+        let isMusicEnabled = localStorage.getItem('ufo_music') !== 'false';
+        let isSfxEnabled = localStorage.getItem('ufo_sfx') !== 'false';
+        let musicVolume = parseFloat(localStorage.getItem('ufo_music_vol'));
+        if (isNaN(musicVolume)) musicVolume = 0.5;
+        let sfxVolume = parseFloat(localStorage.getItem('ufo_sfx_vol'));
+        if (isNaN(sfxVolume)) sfxVolume = 0.5;
+
+        let musicTimer = null;
+        let nextNoteTime = 0.0;
+        let currentMusicStep = 0;
+
+        musicToggle.checked = isMusicEnabled;
+        sfxToggle.checked = isSfxEnabled;
+        musicSlider.value = musicVolume;
+        sfxSlider.value = sfxVolume;
+        musicVolDisplay.innerText = Math.round(musicVolume * 100) + '%';
+        sfxVolDisplay.innerText = Math.round(sfxVolume * 100) + '%';
+
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        function startMusicScheduler() {
+            if (!isMusicEnabled || musicVolume <= 0) {
+                stopMusicScheduler();
+                return;
+            }
+            initAudio();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            if (musicTimer) return;
+            
+            nextNoteTime = audioCtx.currentTime;
+            musicTimer = setInterval(scheduler, 100); 
+        }
+
+        function stopMusicScheduler() {
+            if (musicTimer) {
+                clearInterval(musicTimer);
+                musicTimer = null;
+            }
+        }
+
+        function scheduler() {
+            while (nextNoteTime < audioCtx.currentTime + 0.1) {
+                scheduleNote(currentMusicStep, nextNoteTime);
+                nextNoteTime += 0.25;
+                currentMusicStep++;
+            }
+        }
+
+        // Seamless repeating retro music loop
+        function scheduleNote(step, time) {
+            if (!isMusicEnabled || musicVolume <= 0) return;
+
+            // Loop every 16 steps (one measure)
+            let beat = step % 16;
+            let measure = Math.floor(step / 16) % 4; // 4-chord loop structure
+            
+            const chordArps = [
+                [110.0, 130.8, 164.8, 220.0, 164.8, 130.8],
+                [87.3, 110.0, 130.8, 174.6, 130.8, 110.0],
+                [130.8, 164.8, 196.0, 261.6, 196.0, 164.8],
+                [98.0, 123.5, 146.8, 196.0, 146.8, 123.5]
+            ];
+            let currentArp = chordArps[measure];
+            let baseFreq = currentArp[0];
+
+            try {
+                // Steady repeating Bassline
+                if ([0, 3, 6, 8, 11, 14].includes(beat)) {
+                    let bassOsc = audioCtx.createOscillator();
+                    let bassGain = audioCtx.createGain();
+                    bassOsc.connect(bassGain);
+                    bassGain.connect(audioCtx.destination);
+                    
+                    bassOsc.type = 'sawtooth';
+                    bassOsc.frequency.setValueAtTime(baseFreq / 2, time);
+                    bassGain.gain.setValueAtTime(0.02 * musicVolume, time);
+                    bassGain.gain.exponentialRampToValueAtTime(0.001, time + 0.2);
+                    bassOsc.start(time);
+                    bassOsc.stop(time + 0.2);
+                }
+
+                // Steady repeating Arpeggio Lead
+                if (beat % 2 === 0) {
+                    let arpIndex = step % currentArp.length;
+                    let leadFreq = currentArp[arpIndex] * 2;
+
+                    let leadOsc = audioCtx.createOscillator();
+                    let leadGain = audioCtx.createGain();
+                    leadOsc.connect(leadGain);
+                    leadGain.connect(audioCtx.destination);
+
+                    leadOsc.type = 'triangle';
+                    leadOsc.frequency.setValueAtTime(leadFreq, time);
+                    leadGain.gain.setValueAtTime(0.015 * musicVolume, time);
+                    leadGain.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
+                    leadOsc.start(time);
+                    leadOsc.stop(time + 0.15);
+                }
+
+                // Smooth background pads
+                if (beat === 0) {
+                    [currentArp[0], currentArp[2]].forEach(freq => {
+                        let padOsc = audioCtx.createOscillator();
+                        let padGain = audioCtx.createGain();
+                        padOsc.connect(padGain);
+                        padGain.connect(audioCtx.destination);
+
+                        padOsc.type = 'sine';
+                        padOsc.frequency.setValueAtTime(freq * 2, time);
+                        padGain.gain.setValueAtTime(0.012 * musicVolume, time);
+                        padGain.gain.exponentialRampToValueAtTime(0.001, time + 4.0);
+                        padOsc.start(time);
+                        padOsc.stop(time + 4.0);
+                    });
+                }
+                
+                // Classic Hi-hat
+                if (beat % 2 !== 0) {
+                    let hatOsc = audioCtx.createOscillator();
+                    let hatGain = audioCtx.createGain();
+                    hatOsc.connect(hatGain);
+                    hatGain.connect(audioCtx.destination);
+                    
+                    hatOsc.type = 'square';
+                    hatOsc.frequency.setValueAtTime(8000, time);
+                    hatGain.gain.setValueAtTime(0.008 * musicVolume, time);
+                    hatGain.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+                    hatOsc.start(time);
+                    hatOsc.stop(time + 0.05);
+                }
+            } catch (e) {}
+        }
+
+        // --- AUDIO CONTROLLER HANDLERS ---
+        musicToggle.addEventListener('change', () => {
+            isMusicEnabled = musicToggle.checked;
+            localStorage.setItem('ufo_music', isMusicEnabled);
+            if (isMusicEnabled) {
+                if (currentState === state.PLAYING) startMusicScheduler();
+            } else {
+                stopMusicScheduler();
+            }
+        });
+
+        sfxToggle.addEventListener('change', () => {
+            isSfxEnabled = sfxToggle.checked;
+            localStorage.setItem('ufo_sfx', isSfxEnabled);
+        });
+
+        musicSlider.addEventListener('input', (e) => {
+            musicVolume = parseFloat(e.target.value);
+            musicVolDisplay.innerText = Math.round(musicVolume * 100) + '%';
+            localStorage.setItem('ufo_music_vol', musicVolume);
+            
+            if (isMusicEnabled) {
+                if (musicVolume > 0 && currentState === state.PLAYING && !musicTimer) {
+                    startMusicScheduler();
+                } else if (musicVolume === 0) {
+                    stopMusicScheduler();
+                }
+            }
+        });
+
+        sfxSlider.addEventListener('input', (e) => {
+            sfxVolume = parseFloat(e.target.value);
+            sfxVolDisplay.innerText = Math.round(sfxVolume * 100) + '%';
+            localStorage.setItem('ufo_sfx_vol', sfxVolume);
+            playClickSound(); 
+        });
+
+        function playJumpSound() {
+            if (!isSfxEnabled || sfxVolume <= 0) return;
+            initAudio();
+            try {
+                let osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.type = 'sine'; osc.frequency.setValueAtTime(150, audioCtx.currentTime); osc.frequency.exponentialRampToValueAtTime(600, audioCtx.currentTime + 0.15);
+                gain.gain.setValueAtTime(0.12 * sfxVolume, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+            } catch(e) {}
+        }
+
+        function playCoinSound() {
+            if (!isSfxEnabled || sfxVolume <= 0) return;
+            initAudio();
+            try {
+                let osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.type = 'triangle'; osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.08);
+                gain.gain.setValueAtTime(0.08 * sfxVolume, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.25);
+            } catch(e) {}
+        }
+
+        function playCrashSound() {
+            if (!isSfxEnabled || sfxVolume <= 0) return;
+            initAudio();
+            try {
+                let osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(300, audioCtx.currentTime); osc.frequency.linearRampToValueAtTime(40, audioCtx.currentTime + 0.5);
+                gain.gain.setValueAtTime(0.25 * sfxVolume, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+            } catch(e) {}
+        }
+
+        function playClickSound() {
+            if (!isSfxEnabled || sfxVolume <= 0) return;
+            initAudio();
+            try {
+                let osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.type = 'sine'; osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.05 * sfxVolume, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.05);
+            } catch(e) {}
+        }
+
+        function playPodUpgradeSound(level) {
+            if (!isSfxEnabled || sfxVolume <= 0) return;
+            initAudio();
+            try {
+                let osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.type = 'sine';
+                const frequencies = [300, 450, 600, 800, 1100];
+                const targetFreq = frequencies[level] || 400;
+                osc.frequency.setValueAtTime(targetFreq - 150, audioCtx.currentTime); osc.frequency.exponentialRampToValueAtTime(targetFreq, audioCtx.currentTime + 0.15);
+                gain.gain.setValueAtTime(0.15 * sfxVolume, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+            } catch(e) {}
+        }
+
+        // --- 6. PERSISTENCE & DATA LOAD ---
+        let autoSaveEnabled = localStorage.getItem('cosmic_autosave') !== 'false';
+        let totalCoins = 0;
+        let unlockedSkins = ['classic'];
+        let activeSkin = 'classic';
+        let bestScore = 0;
+        let doublerEndTime = 0;
+
+        if (autoSaveEnabled) {
+            try { totalCoins = parseInt(localStorage.getItem('flappyUFOCoins')) || 0; } catch(e) { totalCoins = 0; }
+            try {
+                let savedSkins = localStorage.getItem('flappyUFOSkins');
+                if (savedSkins) {
+                    let parsed = JSON.parse(savedSkins);
+                    if (Array.isArray(parsed)) unlockedSkins = parsed;
+                }
+            } catch(e) { unlockedSkins = ['classic']; }
+            try {
+                activeSkin = localStorage.getItem('flappyUFOCurrentSkin') || 'classic';
+                if (!unlockedSkins.includes(activeSkin)) activeSkin = 'classic';
+            } catch(e) { activeSkin = 'classic'; }
+            try { bestScore = parseInt(localStorage.getItem('flappyUFOBest')) || 0; } catch(e) { bestScore = 0; }
+            try { doublerEndTime = parseInt(localStorage.getItem('cosmicCruiserDoublerEnd')) || 0; } catch(e) { doublerEndTime = 0; }
+        }
+
+        function saveGameData() {
+            if (!autoSaveEnabled) {
+                localStorage.setItem('cosmic_autosave', 'false');
+                localStorage.removeItem('flappyUFOCoins');
+                localStorage.removeItem('flappyUFOSkins');
+                localStorage.removeItem('flappyUFOCurrentSkin');
+                localStorage.removeItem('flappyUFOBest');
+                localStorage.removeItem('cosmicCruiserDoublerEnd');
+                return;
+            }
+            localStorage.setItem('cosmic_autosave', 'true');
+            localStorage.setItem('flappyUFOCoins', totalCoins);
+            localStorage.setItem('flappyUFOSkins', JSON.stringify(unlockedSkins));
+            localStorage.setItem('flappyUFOCurrentSkin', activeSkin);
+            localStorage.setItem('flappyUFOBest', bestScore);
+            localStorage.setItem('cosmicCruiserDoublerEnd', doublerEndTime);
+        }
+
+        function updateAutoSaveButtonUI() {
+            if (autoSaveEnabled) {
+                autosaveToggleBtn.innerText = "ENABLED";
+                autosaveToggleBtn.className = "px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-lg transition pointer-events-auto cursor-pointer";
+            } else {
+                autosaveToggleBtn.innerText = "DISABLED";
+                autosaveToggleBtn.className = "px-3 py-1.5 bg-rose-950/60 border border-rose-500/30 text-rose-300 font-extrabold text-xs rounded-lg transition pointer-events-auto cursor-pointer";
+            }
+        }
+        updateAutoSaveButtonUI();
+
+        autosaveToggleBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            playClickSound();
+            autoSaveEnabled = !autoSaveEnabled; 
+            saveGameData(); 
+            updateAutoSaveButtonUI(); 
+        });
+
+        // --- 7. SHOP & POD LOGIC ---
+        function isDoublerActive() { return Date.now() < doublerEndTime; }
+        function getDoublerTimeRemaining() { return Math.max(0, doublerEndTime - Date.now()); }
+        function formatTimeRemaining(ms) {
+            let t = Math.floor(ms / 1000);
+            return `${Math.floor(t / 60).toString().padStart(2, '0')}:${(t % 60).toString().padStart(2, '0')}`;
+        }
+
+        function updateBoosterDisplays() {
+            if (isDoublerActive()) {
+                const clockStr = formatTimeRemaining(getDoublerTimeRemaining());
+                liveBoosterTimer.classList.remove('hidden');
+                boosterCountdownClock.innerText = clockStr;
+                doublerBadge.classList.remove('hidden');
+                gameOverDoublerNotice.classList.remove('hidden');
+                shopBoosterStatus.classList.remove('hidden');
+                shopBoosterTimer.innerText = clockStr;
+            } else {
+                liveBoosterTimer.classList.add('hidden');
+                doublerBadge.classList.add('hidden');
+                gameOverDoublerNotice.classList.add('hidden');
+                shopBoosterStatus.classList.add('hidden');
+            }
+        }
+
+        function drawPreview(skinId) {
+            const pCanvas = document.getElementById(`canvas-preview-${skinId}`);
+            if (!pCanvas) return;
+            const pCtx = pCanvas.getContext('2d');
+            pCtx.clearRect(0, 0, 40, 40);
+            pCtx.save(); pCtx.translate(20, 20); pCtx.rotate(-0.1);
+            drawUfoSkin(pCtx, skinId, 0, 0, 0);
+            pCtx.restore();
+        }
+
+        function renderShop() {
+            skinsContainer.innerHTML = '';
+            shopCoinsDisplay.innerText = totalCoins;
+            updateBoosterDisplays();
+            
+            SKINS.forEach(skin => {
+                const isUnlocked = unlockedSkins.includes(skin.id);
+                const isActive = activeSkin === skin.id;
+                
+                let actionBtnHTML = isActive ? `<span class="px-3 py-1 bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 text-xs font-bold rounded-lg uppercase">Active</span>`
+                    : isUnlocked ? `<button class="equip-btn px-3 py-1 bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold rounded-lg transition cursor-pointer">EQUIP</button>`
+                    : `<button class="buy-btn px-3 py-1 bg-yellow-500 hover:bg-yellow-400 text-slate-900 text-xs font-bold rounded-lg flex items-center gap-1 transition cursor-pointer"><span>Buy</span><span>${skin.price}🪙</span></button>`;
+
+                const item = document.createElement('div');
+                item.className = `flex items-center justify-between p-3 rounded-xl border transition ${isActive ? 'bg-purple-950/40 border-purple-500/50' : 'bg-black/30 border-white/5 hover:border-white/10'}`;
+                item.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg flex items-center justify-center bg-slate-900 border border-white/10 relative" id="preview-${skin.id}">
+                            <canvas id="canvas-preview-${skin.id}" width="40" height="40" class="w-full h-full"></canvas>
+                        </div>
+                        <div>
+                            <div class="font-bold text-sm text-white">${skin.name}</div>
+                            <div class="text-[10px] text-gray-400 max-w-[180px] leading-tight">${skin.desc}</div>
+                        </div>
+                    </div>
+                    <div>${actionBtnHTML}</div>`;
+                skinsContainer.appendChild(item);
+
+                const equipBtn = item.querySelector('.equip-btn');
+                if (equipBtn) {
+                    equipBtn.addEventListener('click', (e) => { e.stopPropagation(); equipSkin(skin.id); });
+                }
+
+                const buyBtn = item.querySelector('.buy-btn');
+                if (buyBtn) {
+                    buyBtn.addEventListener('click', (e) => { e.stopPropagation(); buySkin(skin.id, skin.price); });
+                }
+
+                setTimeout(() => drawPreview(skin.id), 10);
+            });
+        }
+
+        function renderBoosters() {
+            boostersTabContent.innerHTML = '';
+            BOOSTERS.forEach((booster, index) => {
+                const item = document.createElement('div');
+                item.className = "flex items-center justify-between p-3 rounded-xl border bg-black/30 border-white/5 hover:border-white/10 transition";
+                item.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg flex items-center justify-center bg-yellow-500/10 border border-yellow-500/20 text-yellow-400 text-xl font-bold">⚡</div>
+                        <div>
+                            <div class="font-bold text-sm text-white">${booster.name}</div>
+                            <div class="text-[10px] text-gray-400 max-w-[180px] leading-tight">${booster.desc}</div>
+                        </div>
+                    </div>
+                    <div>
+                        <button class="buy-booster-btn px-3 py-1.5 bg-yellow-500 hover:bg-yellow-400 text-slate-900 text-xs font-extrabold rounded-lg flex items-center gap-1 transition cursor-pointer">
+                            <span>Buy</span><span>${booster.price}🪙</span>
+                        </button>
+                    </div>`;
+                boostersTabContent.appendChild(item);
+
+                const buyBtn = item.querySelector('.buy-booster-btn');
+                if (buyBtn) {
+                    buyBtn.addEventListener('click', (e) => { e.stopPropagation(); buyBooster(index); });
+                }
+            });
+        }
+
+        function buySkin(skinId, price) {
+            playClickSound();
+            if (totalCoins >= price) {
+                totalCoins -= price;
+                unlockedSkins.push(skinId);
+                saveGameData();
+                renderShop();
+            } else {
+                shopCoinsDisplay.parentElement.classList.add('animate-bounce', 'text-red-500');
+                setTimeout(() => shopCoinsDisplay.parentElement.classList.remove('animate-bounce', 'text-red-500'), 1000);
+            }
+        }
+
+        function equipSkin(skinId) {
+            playClickSound();
+            activeSkin = skinId;
+            saveGameData();
+            renderShop();
+        }
+
+        function buyBooster(index) {
+            playClickSound();
+            const booster = BOOSTERS[index];
+            if (totalCoins >= booster.price) {
+                totalCoins -= booster.price;
+                const addedMs = booster.minutes * 60 * 1000;
+                doublerEndTime = isDoublerActive() ? doublerEndTime + addedMs : Date.now() + addedMs;
+                saveGameData();
+                shopCoinsDisplay.innerText = totalCoins;
+                updateBoosterDisplays();
+                for (let i = 0; i < 15; i++) {
+                    particles.push(new Particle(canvas.width / 2, 150, '#eab308', Math.random() * 3 + 1, Math.random() * 6 - 3, Math.random() * 6 - 3, 25));
+                }
+            } else {
+                shopCoinsDisplay.parentElement.classList.add('animate-bounce', 'text-red-500');
+                setTimeout(() => shopCoinsDisplay.parentElement.classList.remove('animate-bounce', 'text-red-500'), 1000);
+            }
+        }
+
+        // Pod Opening Minigame
+        function openPodOpeningUI() {
+            initAudio(); playClickSound();
+            currentPodLevel = 0; tapsRemaining = 4;
+            updatePodUI();
+            showActiveScreen(podScreen);
+        }
+
+        function updatePodUI() {
+            const currentRarity = POD_RARITIES[currentPodLevel];
+            podRarityText.innerText = currentRarity.name;
+            podRarityText.style.color = currentRarity.color;
+            podGraphic.style.boxShadow = `0 0 50px ${currentRarity.color}`;
+            
+            const stop0 = document.querySelector('#capsuleGrad stop:nth-child(1)');
+            const stop1 = document.querySelector('#capsuleGrad stop:nth-child(2)');
+            if (currentPodLevel === 0) { stop0.setAttribute('stop-color', '#a7f3d0'); stop1.setAttribute('stop-color', '#047857'); }
+            else if (currentPodLevel === 1) { stop0.setAttribute('stop-color', '#93c5fd'); stop1.setAttribute('stop-color', '#1d4ed8'); }
+            else if (currentPodLevel === 2) { stop0.setAttribute('stop-color', '#c084fc'); stop1.setAttribute('stop-color', '#6b21a8'); }
+            else if (currentPodLevel === 3) { stop0.setAttribute('stop-color', '#fde047'); stop1.setAttribute('stop-color', '#b45309'); }
+            else if (currentPodLevel === 4) { stop0.setAttribute('stop-color', '#f472b6'); stop1.setAttribute('stop-color', '#881337'); }
+
+            podTapCountText.innerText = `Taps remaining: ${tapsRemaining}`;
+            if (tapsRemaining > 0) {
+                podActionBtn.innerText = "TAP TO UPGRADE!";
+                podActionBtn.className = "w-full py-3 bg-gradient-to-r from-cyan-500 to-indigo-600 text-white font-bold rounded-xl shadow-lg transition pointer-events-auto cursor-pointer";
+            } else {
+                podActionBtn.innerText = "CRACK OPEN!";
+                podActionBtn.className = "w-full py-3 bg-gradient-to-r from-emerald-500 to-yellow-500 text-slate-900 font-extrabold rounded-xl shadow-lg transition animate-pulse pointer-events-auto cursor-pointer";
+            }
+        }
+
+        function tapPod() {
+            if (tapsRemaining > 0) {
+                podGraphic.classList.remove('animate-float');
+                podGraphic.classList.add('animate-pod-shake');
+                setTimeout(() => { podGraphic.classList.remove('animate-pod-shake'); podGraphic.classList.add('animate-float'); }, 400);
+                tapsRemaining--;
+
+                if (Math.random() < 0.35 && currentPodLevel < 4) {
+                    currentPodLevel++; playPodUpgradeSound(currentPodLevel);
+                    for (let i = 0; i < 15; i++) {
+                        particles.push(new Particle(canvas.width / 2, canvas.height / 2 - 50, POD_RARITIES[currentPodLevel].color, Math.random() * 4 + 1, Math.random() * 6 - 3, Math.random() * 6 - 3, 30));
+                    }
+                } else { playPodUpgradeSound(0); }
+                updatePodUI();
+            } else { crackPodOpen(); }
+        }
+
+        function crackPodOpen() {
+            playCrashSound();
+            showActiveScreen(rewardScreen);
+            
+            let rewardValue = 0, chosenSkin = null;
+            const randomChance = Math.random();
+            const lockedSkins = SKINS.filter(s => !unlockedSkins.includes(s.id));
+
+            if (currentPodLevel === 4) {
+                rewardRarityBanner.innerText = "GALACTIC REWARD"; rewardRarityBanner.style.color = "#ec4899";
+                if (lockedSkins.length > 0 && randomChance < 0.8) chosenSkin = lockedSkins[Math.floor(Math.random() * lockedSkins.length)];
+                else rewardValue = Math.floor(Math.random() * 200) + 300; 
+            } else if (currentPodLevel === 3) {
+                rewardRarityBanner.innerText = "LEGENDARY REWARD"; rewardRarityBanner.style.color = "#fbbf24";
+                if (lockedSkins.length > 0 && randomChance < 0.6) chosenSkin = lockedSkins[Math.floor(Math.random() * lockedSkins.length)];
+                else rewardValue = Math.floor(Math.random() * 100) + 150; 
+            } else if (currentPodLevel === 2) {
+                rewardRarityBanner.innerText = "EPIC REWARD"; rewardRarityBanner.style.color = "#a855f7";
+                if (lockedSkins.length > 0 && randomChance < 0.3) chosenSkin = lockedSkins[Math.floor(Math.random() * lockedSkins.length)];
+                else rewardValue = Math.floor(Math.random() * 60) + 60; 
+            } else if (currentPodLevel === 1) {
+                rewardRarityBanner.innerText = "RARE REWARD"; rewardRarityBanner.style.color = "#3b82f6";
+                rewardValue = Math.floor(Math.random() * 40) + 30; 
+            } else {
+                rewardRarityBanner.innerText = "COMMON REWARD"; rewardRarityBanner.style.color = "#22d3ee";
+                rewardValue = Math.floor(Math.random() * 20) + 10; 
+            }
+
+            rewardVisualContainer.innerHTML = "";
+            if (chosenSkin) {
+                unlockedSkins.push(chosenSkin.id); saveGameData();
+                rewardTitle.innerText = chosenSkin.name; rewardDesc.innerText = chosenSkin.desc;
+                const revCanvas = document.createElement('canvas'); revCanvas.width = 80; revCanvas.height = 80;
+                rewardVisualContainer.appendChild(revCanvas);
+                const rCtx = revCanvas.getContext('2d'); rCtx.save(); rCtx.translate(40, 40); rCtx.scale(1.8, 1.8);
+                drawUfoSkin(rCtx, chosenSkin.id, 0, 0, 0); rCtx.restore();
+            } else {
+                totalCoins += rewardValue; saveGameData();
+                rewardTitle.innerText = `+${rewardValue} Coins`; rewardDesc.innerText = "Credited directly to your cosmic bank.";
+                rewardVisualContainer.innerHTML = `<span class="text-6xl select-none">🪙</span>`;
+            }
+
+            for (let i = 0; i < 40; i++) particles.push(new Particle(canvas.width / 2, canvas.height / 2 - 50, POD_RARITIES[currentPodLevel].color, Math.random() * 6 + 1, Math.random() * 10 - 5, Math.random() * 10 - 5, 45));
+        }
+
+        // --- 8. ENGINE & GAME LOGIC ---
+        let frames = 0, score = 0, coinsCollectedThisRun = 0;
+        const state = { START: 0, PLAYING: 1, GAMEOVER: 2 };
+        let currentState = state.START;
+        let particles = [];
+
+        class Particle {
+            constructor(x, y, color, size, vx, vy, life) {
+                this.x = x; this.y = y; this.color = color; this.size = size; this.vx = vx; this.vy = vy; this.life = life; this.maxLife = life;
+            }
+            draw() {
+                ctx.save(); ctx.globalAlpha = this.life / this.maxLife; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fillStyle = this.color; ctx.shadowBlur = 8; ctx.shadowColor = this.color; ctx.fill(); ctx.restore();
+            }
+            update() { this.x += this.vx; this.y += this.vy; this.life--; }
+        }
+
+        const starLayers = [
+            { speed: 0.2, stars: Array.from({length: 40}, () => ({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, size: Math.random() * 1.5, opacity: Math.random() })) },
+            { speed: 0.6, stars: Array.from({length: 20}, () => ({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, size: Math.random() * 2.5 + 0.5, opacity: Math.random() * 0.7 + 0.3 })) }
+        ];
+
+        const planet = {
+            x: canvas.width + 100, y: 120, radius: 60, color: 'rgba(236, 72, 153, 0.15)', glow: 'rgba(219, 39, 119, 0.2)',
+            update() {
+                if (currentState === state.PLAYING) { this.x -= 0.05; if (this.x < -this.radius * 2) { this.x = canvas.width + this.radius * 2; this.y = Math.random() * 200 + 50; } }
+            },
+            draw() {
+                ctx.save(); ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fillStyle = this.color; ctx.shadowBlur = 30; ctx.shadowColor = this.glow; ctx.fill();
+                ctx.beginPath(); ctx.ellipse(this.x, this.y, this.radius * 1.6, this.radius * 0.3, -Math.PI/6, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(236, 72, 153, 0.1)'; ctx.lineWidth = 10; ctx.stroke(); ctx.restore();
+            }
+        };
+
+        function drawUfoSkin(context, skinId, x, y, rot) {
+            const skin = SKINS.find(s => s.id === skinId) || SKINS[0];
+            const mainColor = skin.color;
+            const glowColor = skin.glow;
+
+            switch(skinId) {
+                case 'classic':
+                    context.beginPath(); context.arc(0, -5, 10, Math.PI, 0); context.fillStyle = 'rgba(34, 211, 238, 0.6)'; context.fill(); context.strokeStyle = '#22d3ee'; context.stroke();
+                    context.beginPath(); context.arc(0, -7, 4, 0, Math.PI * 2); context.fillStyle = '#4ade80'; context.fill();
+                    context.beginPath(); context.ellipse(0, 3, 20, 7, 0, 0, Math.PI*2); context.fillStyle = mainColor; context.fill(); context.strokeStyle = '#475569'; context.lineWidth = 1.5; context.stroke();
+                    const isFlashed = frames % 20 < 10; const dotColors = isFlashed ? ['#f43f5e', '#eab308', '#10b981'] : ['#eab308', '#10b981', '#f43f5e'];
+                    for(let i = -1; i <= 1; i++) { context.beginPath(); context.arc(i * 10, 3, 2, 0, Math.PI*2); context.fillStyle = dotColors[i+1]; context.fill(); }
+                    break;
+                case 'nebula':
+                    let nebulaGrad = context.createRadialGradient(0, 0, 2, 0, 0, 14); nebulaGrad.addColorStop(0, mainColor); nebulaGrad.addColorStop(1, 'transparent');
+                    context.fillStyle = nebulaGrad; context.beginPath(); context.arc(0, 0, 15, 0, Math.PI*2); context.fill();
+                    context.beginPath(); context.arc(0, 0, 5, 0, Math.PI*2); context.fillStyle = '#ffffff'; context.shadowBlur = 10; context.shadowColor = glowColor; context.fill();
+                    break;
+                case 'cyber':
+                    context.beginPath(); context.moveTo(-18, 12); context.lineTo(18, 0); context.lineTo(-18, -12); context.lineTo(-12, 0); context.closePath();
+                    context.fillStyle = mainColor; context.fill(); context.strokeStyle = glowColor; context.lineWidth = 2; context.stroke();
+                    context.beginPath(); context.moveTo(-2, -3); context.lineTo(10, 0); context.lineTo(-2, 3); context.closePath(); context.fillStyle = '#ffffff'; context.fill();
+                    break;
+                case 'shield':
+                    context.beginPath(); context.moveTo(-12, -12); context.lineTo(12, -6); context.lineTo(16, 0); context.lineTo(12, 6); context.lineTo(-12, 12); context.lineTo(-8, 0); context.closePath();
+                    context.fillStyle = mainColor; context.fill(); context.strokeStyle = glowColor; context.lineWidth = 2; context.stroke();
+                    break;
+                case 'comet':
+                    let cometGrad = context.createLinearGradient(-16, 0, 10, 0); cometGrad.addColorStop(0, 'transparent'); cometGrad.addColorStop(1, glowColor);
+                    context.fillStyle = cometGrad; context.beginPath(); context.moveTo(-20, -8); context.lineTo(10, 0); context.lineTo(-20, 8); context.closePath(); context.fill();
+                    context.beginPath(); context.arc(4, 0, 8, 0, Math.PI*2); context.fillStyle = mainColor; context.fill();
+                    break;
+                case 'rocket':
+                    context.save(); context.rotate(Math.PI / 4);
+                    context.beginPath(); context.moveTo(-12, 10); context.lineTo(-6, 12); context.lineTo(-3, 4); context.fillStyle = '#b91c1c'; context.fill();
+                    context.beginPath(); context.moveTo(12, 10); context.lineTo(6, 12); context.lineTo(3, 4); context.fillStyle = '#b91c1c'; context.fill();
+                    context.beginPath(); context.ellipse(0, 0, 7, 16, 0, 0, Math.PI*2); context.fillStyle = '#f8fafc'; context.fill(); context.strokeStyle = '#cbd5e1'; context.stroke();
+                    context.beginPath(); context.ellipse(0, -10, 7, 6, 0, Math.PI, 0); context.fillStyle = mainColor; context.fill();
+                    context.beginPath(); context.arc(0, -2, 3, 0, Math.PI*2); context.fillStyle = '#38bdf8'; context.fill(); context.strokeStyle = '#0284c7'; context.stroke();
+                    context.restore(); break;
+                case 'stealth':
+                    context.beginPath(); context.moveTo(-16, -10); context.lineTo(16, 0); context.lineTo(-16, 10); context.lineTo(-8, 0); context.closePath();
+                    context.fillStyle = mainColor; context.fill(); context.strokeStyle = glowColor; context.lineWidth = 1.5; context.stroke(); break;
+                case 'disco':
+                    context.beginPath(); context.arc(0, 0, 11, 0, Math.PI*2); context.fillStyle = mainColor; context.fill();
+                    context.strokeStyle = 'rgba(255,255,255,0.3)'; context.lineWidth = 1;
+                    for (let i = -8; i <= 8; i += 4) { context.beginPath(); context.moveTo(i, -11); context.lineTo(i, 11); context.stroke(); context.beginPath(); context.moveTo(-11, i); context.lineTo(11, i); context.stroke(); }
+                    let fp = Math.floor(frames / 6) % 3; context.fillStyle = fp === 0 ? glowColor : '#ffffff'; context.fillRect(-5, -5, 3, 3); context.fillStyle = fp === 1 ? glowColor : '#ffffff'; context.fillRect(2, 2, 3, 3); break;
+                case 'vortex':
+                    context.strokeStyle = mainColor; context.lineWidth = 3; context.beginPath();
+                    for (let i = 0; i < 30; i++) { let a = 0.3 * i + (frames * 0.15); let r = 0.5 * i; let xV = Math.cos(a) * r; let yV = Math.sin(a) * r; if (i === 0) context.moveTo(xV, yV); else context.lineTo(xV, yV); } context.stroke(); break;
+                case 'probe':
+                    context.fillStyle = mainColor; context.fillRect(-8, -8, 16, 16); context.strokeStyle = '#ca8a04'; context.strokeRect(-8, -8, 16, 16);
+                    context.fillStyle = '#2563eb'; context.strokeStyle = '#60a5fa'; context.lineWidth = 1; context.fillRect(-22, -4, 14, 8); context.strokeRect(-22, -4, 14, 8); context.fillRect(8, -4, 14, 8); context.strokeRect(8, -4, 14, 8);
+                    context.beginPath(); context.arc(12, 0, 5, -Math.PI/2, Math.PI/2); context.strokeStyle = '#94a3b8'; context.lineWidth = 2; context.stroke(); break;
+                case 'ring':
+                    context.beginPath(); context.arc(0, 0, 6, 0, Math.PI*2); context.fillStyle = mainColor; context.fill();
+                    context.beginPath(); context.ellipse(0, 0, 16, 5, -Math.PI/6, 0, Math.PI*2); context.strokeStyle = glowColor; context.lineWidth = 2; context.stroke(); break;
+                case 'matrix':
+                    context.fillStyle = '#022c22'; context.fillRect(-10, -10, 20, 20); context.strokeStyle = mainColor; context.strokeRect(-10, -10, 20, 20);
+                    context.fillStyle = glowColor; context.font = 'bold 9px monospace'; context.fillText((frames % 10 < 5) ? '1' : '0', -6, 4); context.fillText((frames % 14 < 7) ? '0' : '1', 2, -1); break;
+                case 'crystal':
+                    context.beginPath(); context.moveTo(0, -14); context.lineTo(10, -4); context.lineTo(10, 4); context.lineTo(0, 14); context.lineTo(-10, 4); context.lineTo(-10, -4); context.closePath();
+                    context.fillStyle = mainColor; context.fill(); context.strokeStyle = glowColor; context.lineWidth = 1.5; context.stroke();
+                    context.beginPath(); context.moveTo(0, -14); context.lineTo(0, 14); context.moveTo(-10, 0); context.lineTo(10, 0); context.strokeStyle = 'rgba(255,255,255,0.4)'; context.stroke(); break;
+                case 'solar':
+                    let solGrad = context.createRadialGradient(0,0,0, 0,0,12); solGrad.addColorStop(0, '#f97316'); solGrad.addColorStop(0.7, '#ef4444'); solGrad.addColorStop(1, 'transparent');
+                    context.fillStyle = solGrad; context.beginPath(); context.arc(0, 0, 15, 0, Math.PI*2); context.fill();
+                    context.strokeStyle = glowColor; context.lineWidth = 2;
+                    for (let i = 0; i < 8; i++) { context.save(); context.rotate(i * Math.PI / 4 + (frames * 0.05)); context.beginPath(); context.moveTo(10, 0); context.quadraticCurveTo(13, 3, 15 + Math.sin(frames * 0.2) * 3, 0); context.stroke(); context.restore(); } break;
+                case 'organic':
+                    const orgPulse = 1 + Math.sin(frames * 0.15) * 0.1; context.scale(orgPulse, orgPulse);
+                    context.beginPath(); context.arc(0, 0, 11, 0, Math.PI*2); context.fillStyle = mainColor; context.shadowBlur = 10; context.shadowColor = glowColor; context.fill();
+                    context.beginPath(); context.arc(3, 0, 5, 0, Math.PI*2); context.fillStyle = '#fef08a'; context.fill();
+                    context.beginPath(); context.arc(4, 0, 2, 0, Math.PI*2); context.fillStyle = '#ef4444'; context.fill();
+                    context.beginPath(); context.moveTo(-11, -4); context.quadraticCurveTo(-18, -6 - Math.sin(frames*0.2)*3, -11, -8); context.moveTo(-11, 4); context.quadraticCurveTo(-18, 6 + Math.sin(frames*0.2)*3, -11, 8);
+                    context.strokeStyle = glowColor; context.lineWidth = 2; context.stroke(); break;
+                case 'donut':
+                    context.beginPath(); context.arc(0, 0, 12, 0, Math.PI*2); context.fillStyle = mainColor; context.fill();
+                    context.beginPath(); context.arc(0, 0, 10, 0, Math.PI*2); context.fillStyle = glowColor; context.fill();
+                    context.beginPath(); context.arc(0, 0, 4, 0, Math.PI*2); context.fillStyle = '#000000'; context.fill();
+                    context.fillStyle = '#22d3ee'; context.fillRect(-6, -5, 2, 1); context.fillStyle = '#fbbf24'; context.fillRect(5, 4, 2, 1); context.fillStyle = '#ffffff'; context.fillRect(-2, 6, 2, 1); break;
+                case 'shadow':
+                    context.beginPath(); context.arc(0, 0, 10, 0, Math.PI*2); context.fillStyle = mainColor; context.fill(); context.strokeStyle = glowColor; context.lineWidth = 3; context.stroke();
+                    context.beginPath(); context.ellipse(0, 0, 15, 4, Math.PI/4, 0, Math.PI*2); context.strokeStyle = 'rgba(129, 140, 248, 0.4)'; context.lineWidth = 1; context.stroke(); break;
+                case 'steampunk':
+                    context.beginPath(); context.arc(0, 0, 9, 0, Math.PI*2); context.fillStyle = mainColor; context.fill(); context.strokeStyle = '#78350f'; context.stroke();
+                    for(let i=0; i<8; i++) { context.save(); context.rotate(i * Math.PI / 4 + (frames * 0.02)); context.fillStyle = mainColor; context.fillRect(-3, -13, 6, 5); context.restore(); }
+                    context.beginPath(); context.arc(0, 0, 4, 0, Math.PI*2); context.fillStyle = glowColor; context.fill(); break;
+                case 'pulsar':
+                    let pSize = 7 + Math.sin(frames * 0.25) * 2; context.beginPath(); context.arc(0, 0, pSize, 0, Math.PI*2); context.fillStyle = mainColor; context.fill();
+                    context.save(); context.rotate(frames * 0.08); context.strokeStyle = glowColor; context.lineWidth = 2; context.beginPath(); context.moveTo(-20, 0); context.lineTo(20, 0); context.stroke(); context.restore(); break;
+                case 'phoenix':
+                    context.beginPath(); context.moveTo(-14, -8); context.lineTo(12, 0); context.lineTo(-14, 8); context.lineTo(-8, 0); context.closePath(); context.fillStyle = mainColor; context.fill(); context.strokeStyle = glowColor; context.lineWidth = 1.5; context.stroke();
+                    context.beginPath(); context.moveTo(-8, -12); context.lineTo(0, -6); context.lineTo(-8, 12); context.lineTo(0, 6); context.strokeStyle = glowColor; context.stroke(); break;
+                case 'infinity':
+                    context.save(); context.scale(1.2, 0.8); context.strokeStyle = glowColor; context.lineWidth = 3; context.beginPath();
+                    for(let i = 0; i <= 40; i++) { let t = i * Math.PI / 20; let xV = Math.sin(t) * 10; let yV = Math.sin(2*t) * 5; if (i === 0) context.moveTo(xV, yV); else context.lineTo(xV, yV); }
+                    context.stroke(); context.restore(); break;
+            }
+        }
+
+        const ufo = {
+            x: 100, y: 300, width: 40, height: 20, radius: 12, velocity: 0, gravity: 0.22, jump: -5.0, rotation: 0,
+            draw() {
+                ctx.save(); ctx.translate(this.x, this.y);
+                this.rotation = Math.min(Math.PI / 5, Math.max(-Math.PI / 6, (this.velocity * 0.08))); ctx.rotate(this.rotation);
+                drawUfoSkin(ctx, activeSkin, this.x, this.y, this.rotation); ctx.restore();
+            },
+            update() {
+                this.velocity += this.gravity; this.y += this.velocity;
+                if (currentState === state.PLAYING && frames % 2 === 0) {
+                    const skin = SKINS.find(s => s.id === activeSkin) || SKINS[0];
+                    particles.push(new Particle(this.x - 15, this.y + (Math.random() * 8 - 4), skin.glow, Math.random() * 3 + 1, -3 - Math.random() * 2, (Math.random() * 2 - 1) + this.velocity * 0.2, 30));
+                }
+                if (this.y + this.radius >= canvas.height) { this.y = canvas.height - this.radius; if (currentState === state.PLAYING) triggerCrash(); }
+                if (this.y - this.radius <= 0) { this.y = this.radius; this.velocity = 0; }
+            },
+            flap() {
+                this.velocity = this.jump; playJumpSound();
+                const skin = SKINS.find(s => s.id === activeSkin) || SKINS[0];
+                for (let i = 0; i < 5; i++) particles.push(new Particle(this.x - 10, this.y, skin.glow, Math.random() * 4 + 2, -2 - Math.random() * 4, Math.random() * 4 - 2, 25));
+            },
+            reset() { this.y = 300; this.velocity = 0; }
+        };
+
+        class SpaceCoin {
+            constructor(x, y) { this.x = x; this.y = y; this.radius = 9; this.pulse = 0; this.collected = false; }
+            draw() {
+                if (this.collected) return;
+                ctx.save(); ctx.shadowBlur = 12; ctx.shadowColor = '#fbbf24';
+                this.pulse += 0.08; const wM = Math.abs(Math.sin(this.pulse));
+                ctx.beginPath(); ctx.ellipse(this.x, this.y, this.radius * wM, this.radius, 0, 0, Math.PI * 2); ctx.fillStyle = '#fbbf24'; ctx.fill();
+                ctx.beginPath(); ctx.ellipse(this.x, this.y, this.radius * 0.5 * wM, this.radius * 0.5, 0, 0, Math.PI * 2); ctx.fillStyle = '#fffbeb'; ctx.fill();
+                ctx.restore();
+            }
+            update(dx) { this.x -= dx; }
+        }
+
+        const obstacles = {
+            items: [], coins: [], width: 70, gap: 155, dx: 3.2, 
+            draw() {
+                for (let i = 0; i < this.items.length; i++) {
+                    let p = this.items[i]; ctx.save();
+                    const oGrad = ctx.createLinearGradient(p.x, 0, p.x + this.width, 0);
+                    oGrad.addColorStop(0, '#1e1b4b'); oGrad.addColorStop(0.3, '#312e81'); oGrad.addColorStop(0.7, '#1e293b'); oGrad.addColorStop(1, '#0f172a');
+                    
+                    ctx.fillStyle = oGrad; ctx.fillRect(p.x, 0, this.width, p.top);
+                    ctx.fillStyle = '#ec4899'; ctx.shadowBlur = 10; ctx.shadowColor = '#ec4899'; ctx.fillRect(p.x - 4, p.top - 12, this.width + 8, 12);
+                    ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(255, 255, 255, 0.05)'; ctx.fillRect(p.x + 8, 0, 8, p.top - 20); ctx.fillRect(p.x + this.width - 16, 0, 8, p.top - 20);
+                    
+                    ctx.fillStyle = oGrad; ctx.fillRect(p.x, canvas.height - p.bottom, this.width, p.bottom);
+                    ctx.fillStyle = '#ec4899'; ctx.shadowBlur = 10; ctx.shadowColor = '#ec4899'; ctx.fillRect(p.x - 4, canvas.height - p.bottom, this.width + 8, 12);
+                    ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(255, 255, 255, 0.05)'; ctx.fillRect(p.x + 8, canvas.height - p.bottom + 20, 8, p.bottom); ctx.fillRect(p.x + this.width - 16, canvas.height - p.bottom + 20, 8, p.bottom);
+                    ctx.restore();
+                }
+                this.coins.forEach(coin => coin.draw());
+            },
+            update() {
+                if (frames % 90 === 0) {
+                    let minH = 60; let maxPos = canvas.height - this.gap - minH; let topH = Math.max(minH, Math.random() * maxPos);
+                    this.items.push({ x: canvas.width, top: topH, bottom: canvas.height - (topH + this.gap), passed: false });
+                    if (Math.random() < 0.70) this.coins.push(new SpaceCoin(canvas.width + this.width/2, topH + (this.gap / 2) + (Math.random() * 40 - 20)));
+                }
+
+                for (let i = 0; i < this.items.length; i++) {
+                    let p = this.items[i]; p.x -= this.dx;
+                    let uR = ufo.radius * 0.8;
+                    if (ufo.x + uR > p.x && ufo.x - uR < p.x + this.width) {
+                        if (ufo.y - uR < p.top || ufo.y + uR > canvas.height - p.bottom) triggerCrash();
+                    }
+                    if (p.x + this.width < ufo.x && !p.passed) { score++; p.passed = true; }
+                    if (p.x + this.width < 0) { this.items.shift(); i--; }
+                }
+
+                for (let j = 0; j < this.coins.length; j++) {
+                    let c = this.coins[j]; c.update(this.dx);
+                    let dist = Math.hypot(ufo.x - c.x, ufo.y - c.y);
+                    if (!c.collected && dist < ufo.radius + c.radius) {
+                        c.collected = true;
+                        let coinsToAdd = isDoublerActive() ? 2 : 1;
+                        coinsCollectedThisRun += coinsToAdd;
+                        playCoinSound();
+                        
+                        let sparkleCount = isDoublerActive() ? 16 : 8;
+                        for (let k = 0; k < sparkleCount; k++) {
+                            particles.push(new Particle(c.x, c.y, isDoublerActive() ? '#ec4899' : '#fef08a', Math.random() * (isDoublerActive() ? 4 : 2) + 1, Math.random() * 6 - 3, Math.random() * 6 - 3, 20));
+                        }
+                    }
+                    if (c.x + c.radius < 0 || c.collected) { this.coins.splice(j, 1); j--; }
+                }
+            },
+            reset() { this.items = []; this.coins = []; }
+        };
+
+        function triggerCrash() {
+            currentState = state.GAMEOVER; playCrashSound(); stopMusicScheduler(); 
+            const skin = SKINS.find(s => s.id === activeSkin) || SKINS[0];
+            for (let i = 0; i < 25; i++) particles.push(new Particle(ufo.x, ufo.y, i % 2 === 0 ? '#ef4444' : skin.glow, Math.random() * 5 + 2, Math.random() * 10 - 5, Math.random() * 10 - 5, 40));
+            totalCoins += coinsCollectedThisRun; saveGameData();
+            if (score > bestScore) { bestScore = score; saveGameData(); }
+            finalScoreEl.innerText = score; bestScoreEl.innerText = bestScore; collectedCoinsEl.innerText = coinsCollectedThisRun;
+            topBar.classList.add('hidden');
+            showActiveScreen(gameOverScreen);
+            updateBoosterDisplays();
+        }
+
+        function drawBackground() {
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            bgGrad.addColorStop(0, '#020617'); bgGrad.addColorStop(0.5, '#0f051d'); bgGrad.addColorStop(1, '#020617');
+            ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            planet.update(); planet.draw();
+            starLayers.forEach(layer => {
+                ctx.fillStyle = '#ffffff';
+                layer.stars.forEach(star => {
+                    ctx.save(); ctx.globalAlpha = star.opacity; ctx.beginPath(); ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+                    if (currentState === state.PLAYING) { star.x -= layer.speed; if (star.x < -10) star.x = canvas.width + 10; }
+                });
+            });
+        }
+
+        function handleParticles() {
+            for (let i = 0; i < particles.length; i++) {
+                particles[i].update(); particles[i].draw();
+                if (particles[i].life <= 0) { particles.splice(i, 1); i--; }
+            }
+        }
+
+        function updateLiveStats() {
+            liveScoreEl.innerText = score;
+            liveCoinsEl.innerText = totalCoins + coinsCollectedThisRun;
+        }
+
+        function resetGame() {
+            playClickSound(); stopMusicScheduler();
+            ufo.reset(); obstacles.reset(); particles = [];
+            score = 0; coinsCollectedThisRun = 0; frames = 0; currentState = state.START;
+            topBar.classList.add('hidden');
+            showActiveScreen(startScreen);
+            updateBoosterDisplays();
+        }
+
+        function launchGame() {
+            initAudio(); playClickSound(); startMusicScheduler(); 
+            currentState = state.PLAYING;
+            topBar.classList.remove('hidden');
+            showActiveScreen(null); 
+            ufo.flap();
+            updateBoosterDisplays();
+        }
+
+        // --- 9. EVENT LISTENERS ---
+        const container = document.getElementById('game-container');
+        container.addEventListener('mousedown', (e) => {
+            if (e.target.closest('button') || e.target.closest('#shop-screen') || e.target.closest('#settings-screen') || e.target.closest('#reset-confirm-screen') || e.target.closest('#pod-screen') || e.target.closest('#reward-screen')) return;
+            if (currentState === state.PLAYING) ufo.flap();
+        });
+        container.addEventListener('touchstart', (e) => {
+            if (e.target.closest('button') || e.target.closest('#shop-screen') || e.target.closest('#settings-screen') || e.target.closest('#reset-confirm-screen') || e.target.closest('#pod-screen') || e.target.closest('#reward-screen')) return;
+            e.preventDefault(); if (currentState === state.PLAYING) ufo.flap();
+        }, {passive: false});
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (currentState === state.PLAYING) ufo.flap();
+                else if (currentState === state.START) launchGame();
+                else if (currentState === state.GAMEOVER) resetGame();
+            }
+        });
+
+        startPlayBtn.addEventListener('click', launchGame);
+        restartBtn.addEventListener('click', resetGame);
+        goHomeBtn.addEventListener('click', () => { playClickSound(); resetGame(); });
+
+        openShopBtn.addEventListener('click', (e) => { e.stopPropagation(); playClickSound(); showActiveScreen(shopScreen); renderShop(); tabSkinsBtn.click(); });
+        openShopFromOverBtn.addEventListener('click', (e) => { e.stopPropagation(); playClickSound(); showActiveScreen(shopScreen); renderShop(); tabSkinsBtn.click(); });
+        closeShopBtn.addEventListener('click', () => { playClickSound(); currentState === state.GAMEOVER ? showActiveScreen(gameOverScreen) : showActiveScreen(startScreen); });
+
+        openSettingsBtn.addEventListener('click', (e) => { e.stopPropagation(); playClickSound(); showActiveScreen(settingsScreen); });
+        closeSettingsBtn.addEventListener('click', () => { playClickSound(); showActiveScreen(startScreen); });
+
+        confirmResetBtn.addEventListener('click', () => { playClickSound(); showActiveScreen(resetConfirmScreen); });
+        cancelResetBtn.addEventListener('click', () => { playClickSound(); showActiveScreen(settingsScreen); });
+        executeResetBtn.addEventListener('click', () => {
+            playCrashSound();
+            totalCoins = 0; unlockedSkins = ['classic']; activeSkin = 'classic'; bestScore = 0; doublerEndTime = 0;
+            localStorage.removeItem('flappyUFOCoins'); localStorage.removeItem('flappyUFOSkins'); localStorage.removeItem('flappyUFOCurrentSkin'); localStorage.removeItem('flappyUFOBest'); localStorage.removeItem('cosmicCruiserDoublerEnd');
+            localStorage.setItem('cosmic_autosave', autoSaveEnabled ? 'true' : 'false');
+            bestScoreEl.innerText = '0'; shopCoinsDisplay.innerText = '0'; liveScoreEl.innerText = '0'; liveCoinsEl.innerText = '0';
+            for (let i = 0; i < 20; i++) particles.push(new Particle(canvas.width / 2, canvas.height / 2, '#ef4444', Math.random() * 4 + 1, Math.random() * 8 - 4, Math.random() * 8 - 4, 25));
+            showActiveScreen(settingsScreen);
+        });
+
+        shopBuyPodBtn.addEventListener('click', (e) => {
+            e.stopPropagation(); playClickSound();
+            if (totalCoins >= 100) {
+                totalCoins -= 100; saveGameData(); openPodOpeningUI();
+            } else {
+                shopCoinsDisplay.parentElement.classList.add('animate-bounce', 'text-red-500');
+                setTimeout(() => { shopCoinsDisplay.parentElement.classList.remove('animate-bounce', 'text-red-500'); }, 1000);
+            }
+        });
+        closePodBtn.addEventListener('click', () => { playClickSound(); showActiveScreen(shopScreen); renderShop(); });
+
+        podActionBtn.addEventListener('click', (e) => { e.stopPropagation(); tapPod(); });
+        podGraphic.addEventListener('click', (e) => { e.stopPropagation(); tapPod(); });
+        rewardClaimBtn.addEventListener('click', () => { playClickSound(); showActiveScreen(shopScreen); renderShop(); });
+
+        // --- 10. MAIN ENGINE LOOP ---
+        function mainLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawBackground();
+            handleParticles();
+            updateBoosterDisplays();
+
+            if (currentState === state.PLAYING) {
+                obstacles.update(); obstacles.draw();
+                ufo.update(); ufo.draw();
+                updateLiveStats(); frames++;
+            } 
+            else if (currentState === state.START) {
+                ufo.y = 300 + Math.sin(frames * 0.05) * 15; ufo.draw(); frames++;
+            } 
+            else if (currentState === state.GAMEOVER) {
+                obstacles.draw();
+                if (ufo.y < canvas.height - ufo.radius) { ufo.velocity += ufo.gravity; ufo.y += ufo.velocity; }
+                ufo.draw();
+            }
+            requestAnimationFrame(mainLoop);
+        }
+        mainLoop();
+    </script>
+</body>
+</html>
